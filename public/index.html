@@ -1,232 +1,504 @@
 <!DOCTYPE html>
 <html lang="fr">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Chat éphémère 1-à-1</title>
-  <style>
-    :root { color-scheme: light dark; }
-    * { box-sizing: border-box; }
-    body {
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      margin: 0; display: flex; justify-content: center;
-      background: #0f1115; color: #e8e8ea;
-    }
-    #app { width: 100%; max-width: 640px; height: 100dvh; display: flex; flex-direction: column; }
-    header { padding: 14px 18px; border-bottom: 1px solid #262a33; font-weight: 600; }
-    header small { font-weight: 400; color: #8b90a0; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chat éphémère</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #ffffff;
+    --header-border: #e0e0e0;
+    --text-primary: #202124;
+    --text-secondary: #5f6368;
+    --bubble-in: #f1f3f4;      /* message reçu (gris clair) */
+    --bubble-out: #d3e3fd;     /* message envoyé (bleu Google) */
+    --blue: #0b57d0;
+    --icon: #444746;
+    --hover: #e8eaed;
+    --input-bg: #f1f3f4;
+    --font: 'Roboto', Arial, Helvetica, sans-serif;
+  }
 
-    #lobby { padding: 24px 18px; display: flex; flex-direction: column; gap: 14px; }
-    label { font-size: 13px; color: #8b90a0; display: block; margin-bottom: 5px; }
-    #lobby input, input[type=text] {
-      width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid #262a33;
-      background: #171a21; color: #e8e8ea; font-size: 15px;
-    }
-    button, .btn {
-      background: #4f7cff; color: white; border: 0; padding: 12px 16px;
-      border-radius: 10px; font-size: 15px; cursor: pointer;
-    }
-    button:hover, .btn:hover { background: #3f6af0; }
-    button:disabled { opacity: .5; cursor: default; }
-    .link-box {
-      background: #171a21; border: 1px solid #262a33; border-radius: 10px;
-      padding: 12px; word-break: break-all; font-family: ui-monospace, monospace; font-size: 13px;
-    }
-    .hint { color: #8b90a0; font-size: 14px; line-height: 1.5; }
+  *{ box-sizing: border-box; margin:0; padding:0; }
 
-    #messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
-    .msg { max-width: 78%; padding: 9px 13px; border-radius: 14px; line-height: 1.4; white-space: pre-wrap; }
-    .mine { align-self: flex-end; background: #4f7cff; color: #fff; border-bottom-right-radius: 4px; }
-    .theirs { align-self: flex-start; background: #20242e; border-bottom-left-radius: 4px; }
-    .system { align-self: center; color: #8b90a0; font-size: 13px; padding: 4px; text-align: center; }
+  body{
+    font-family: var(--font);
+    background:#e3e6ea;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:100vh;
+    padding:16px;
+  }
 
-    form#chatform { display: flex; gap: 8px; padding: 12px; border-top: 1px solid #262a33; }
-    #chatform input { flex: 1; }
-    #status { padding: 2px 18px 10px; color: #8b90a0; font-size: 13px; min-height: 18px; }
-  </style>
+  /* ---- Cadre du chat ---- */
+  .chat{
+    width:100%;
+    max-width:460px;
+    height:640px;
+    max-height:92vh;
+    background:var(--bg);
+    border:1px solid var(--header-border);
+    border-radius:16px;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+    box-shadow:0 1px 3px rgba(60,64,67,.15), 0 4px 8px rgba(60,64,67,.1);
+    position:relative;
+  }
+
+  /* ---- En-tête ---- */
+  .chat-header{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    padding:10px 12px;
+    border-bottom:1px solid var(--header-border);
+    flex-shrink:0;
+  }
+  .avatar{
+    width:36px;height:36px;border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    color:#fff;font-weight:500;font-size:15px;flex-shrink:0;
+    position:relative;text-transform:uppercase;
+  }
+  .avatar .status{
+    position:absolute;right:-1px;bottom:-1px;
+    width:11px;height:11px;border-radius:50%;
+    background:#bdc1c6;border:2px solid #fff;
+  }
+  .avatar .status.online{ background:#1e8e3e; }
+  .header-info{ flex:1; min-width:0; }
+  .header-info .name{
+    font-size:15px;font-weight:500;color:var(--text-primary);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .header-info .sub{ font-size:12px;color:var(--text-secondary); }
+  .header-actions{ display:flex;align-items:center;gap:2px; }
+  .icon-btn{
+    width:40px;height:40px;border-radius:50%;border:none;background:transparent;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--icon);
+    transition:background .15s;
+  }
+  .icon-btn:hover{ background:var(--hover); }
+  .icon-btn svg{ width:20px;height:20px; }
+
+  /* ---- Messages ---- */
+  .messages{
+    flex:1;
+    overflow-y:auto;
+    padding:16px 16px 8px;
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+    background:var(--bg);
+  }
+  .messages::-webkit-scrollbar{ width:8px; }
+  .messages::-webkit-scrollbar-thumb{ background:#dadce0;border-radius:8px; }
+
+  .system-msg{
+    text-align:center;margin:10px 0;
+    font-size:12px;color:var(--text-secondary);
+  }
+  .system-msg span{
+    background:#f1f3f4;padding:4px 12px;border-radius:12px;display:inline-block;
+  }
+
+  .row{ display:flex;gap:8px;align-items:flex-end;margin-top:8px; }
+  .row.me{ flex-direction:row-reverse; }
+  .row .avatar{ width:28px;height:28px;font-size:12px;margin-bottom:2px; }
+  .row.grouped{ margin-top:2px; }
+  .row.grouped .avatar{ visibility:hidden; }
+
+  .bubble-group{ display:flex;flex-direction:column;max-width:75%; }
+  .row.me .bubble-group{ align-items:flex-end; }
+
+  .bubble{
+    padding:9px 13px;
+    font-size:14px;line-height:1.4;
+    color:var(--text-primary);
+    border-radius:18px;
+    word-wrap:break-word;white-space:pre-wrap;
+  }
+  .row.them .bubble{ background:var(--bubble-in);border-bottom-left-radius:4px; }
+  .row.me .bubble{ background:var(--bubble-out);border-bottom-right-radius:4px; }
+
+  .time{ font-size:11px;color:var(--text-secondary);margin:3px 4px 0; }
+
+  /* ---- Indicateur "écrit..." ---- */
+  .typing-row{ display:none;align-items:flex-end;gap:8px;margin-top:8px; }
+  .typing-row.show{ display:flex; }
+  .typing-bubble{
+    background:var(--bubble-in);border-radius:18px;border-bottom-left-radius:4px;
+    padding:12px 14px;display:flex;gap:4px;
+  }
+  .typing-bubble span{
+    width:7px;height:7px;border-radius:50%;background:#9aa0a6;
+    animation:blink 1.3s infinite both;
+  }
+  .typing-bubble span:nth-child(2){ animation-delay:.2s; }
+  .typing-bubble span:nth-child(3){ animation-delay:.4s; }
+  @keyframes blink{ 0%,60%,100%{opacity:.3;transform:translateY(0)} 30%{opacity:1;transform:translateY(-3px)} }
+
+  /* ---- Zone de saisie ---- */
+  .composer-wrap{ padding:8px 12px 12px;flex-shrink:0; }
+  .composer{
+    display:flex;align-items:flex-end;gap:4px;
+    background:var(--input-bg);border-radius:24px;padding:4px 6px 4px 8px;
+  }
+  .composer .icon-btn{ width:36px;height:36px;color:var(--icon); }
+  .composer .icon-btn svg{ width:20px;height:20px; }
+  .composer textarea{
+    flex:1;border:none;background:transparent;resize:none;outline:none;
+    font-family:var(--font);font-size:14px;color:var(--text-primary);
+    padding:9px 4px;max-height:120px;line-height:1.4;
+  }
+  .composer textarea:disabled{ color:#9aa0a6; }
+  .composer textarea::placeholder{ color:var(--text-secondary); }
+  .send-btn{
+    width:36px;height:36px;border-radius:50%;border:none;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    background:transparent;color:var(--text-secondary);transition:background .15s,color .15s;
+  }
+  .send-btn.active{ color:var(--blue); }
+  .send-btn:hover{ background:var(--hover); }
+  .send-btn svg{ width:20px;height:20px; }
+
+  /* ---- Écran d'accueil (lobby) ---- */
+  .lobby{
+    position:absolute;inset:0;background:#fff;z-index:10;
+    display:flex;flex-direction:column;justify-content:center;
+    padding:32px 28px;gap:16px;
+  }
+  .lobby h1{ font-size:20px;font-weight:500;color:var(--text-primary); }
+  .lobby p{ font-size:13px;color:var(--text-secondary);line-height:1.5; }
+  .field{ display:flex;flex-direction:column;gap:6px; }
+  .field label{ font-size:12px;font-weight:500;color:var(--text-secondary); }
+  .field input{
+    border:1px solid #dadce0;border-radius:8px;padding:11px 12px;
+    font-family:var(--font);font-size:14px;outline:none;color:var(--text-primary);
+  }
+  .field input:focus{ border-color:var(--blue); }
+  .field input:disabled{ background:#f1f3f4;color:var(--text-secondary); }
+  .btn{
+    border:none;border-radius:20px;padding:11px 16px;cursor:pointer;
+    font-family:var(--font);font-size:14px;font-weight:500;
+    background:var(--blue);color:#fff;transition:filter .15s;
+  }
+  .btn:hover{ filter:brightness(1.08); }
+  .btn.secondary{ background:var(--input-bg);color:var(--text-primary); }
+  .link-box{ display:none;flex-direction:column;gap:8px;margin-top:4px; }
+  .link-box.show{ display:flex; }
+  .link-box .row-link{ display:flex;gap:8px; }
+  .link-box input{ flex:1;font-size:12px; }
+  .error{ color:#d93025;font-size:13px;min-height:16px; }
+</style>
 </head>
 <body>
-  <div id="app">
-    <header id="head">Chat éphémère <small>— 1 à 1, sans historique</small></header>
+  <div class="chat">
 
-    <!-- ECRAN 1 : accueil (uniquement pour l'hote, celui qui envoie le lien) -->
-    <section id="lobby">
-      <p class="hint">
-        Crée un salon privé pour <b>une</b> personne. Tu choisis ton pseudo et tu
-        indiques l'email de ton correspondant : il n'aura rien à saisir, son adresse
-        s'affichera automatiquement quand il ouvrira le lien.
-      </p>
-      <div>
-        <label for="pseudo">Ton pseudo</label>
-        <input id="pseudo" type="text" placeholder="Ex. Alex" maxlength="40" />
-      </div>
-      <div>
-        <label for="invite">Email de ton correspondant</label>
-        <input id="invite" type="text" placeholder="ex. marie@exemple.com" />
-      </div>
-      <button id="create">Créer le salon</button>
+    <!-- ===== Lobby : saisie du nom / création du lien ===== -->
+    <div class="lobby" id="lobby">
+      <h1 id="lobbyTitle">Nouveau salon</h1>
+      <p id="lobbyIntro">Choisissez votre pseudo et l'adresse de la personne à inviter. Un lien éphémère sera généré.</p>
 
-      <div id="share" style="display:none; gap:10px; flex-direction:column;">
-        <p class="hint">Partage ce lien (par email) avec ton correspondant :</p>
-        <div class="link-box" id="link"></div>
-        <button class="btn" id="copy">Copier le lien</button>
-        <button class="btn" id="enter">Entrer dans le salon</button>
+      <div class="field">
+        <label for="nameInput" id="nameLabel">Votre pseudo</label>
+        <input id="nameInput" type="text" placeholder="ex : Camille" maxlength="80" autocomplete="off">
       </div>
-    </section>
 
-    <!-- ECRAN 2 : le chat -->
-    <div id="messages" style="display:none;"></div>
-    <div id="status" style="display:none;"></div>
-    <form id="chatform" style="display:none;">
-      <input id="input" type="text" placeholder="Écris un message…" autocomplete="off" disabled />
-      <button class="btn" type="submit">Envoyer</button>
-    </form>
+      <div class="field" id="guestField">
+        <label for="guestInput">Email de l'invité</label>
+        <input id="guestInput" type="email" placeholder="ex : invite@exemple.com" autocomplete="off">
+      </div>
+
+      <div class="error" id="lobbyError"></div>
+      <button class="btn" id="enterBtn">Créer le salon</button>
+
+      <div class="link-box" id="linkBox">
+        <label style="font-size:12px;font-weight:500;color:var(--text-secondary)">Lien à partager avec l'invité</label>
+        <div class="row-link">
+          <input id="shareLink" type="text" readonly>
+          <button class="btn secondary" id="copyBtn" type="button">Copier</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== En-tête ===== -->
+    <div class="chat-header">
+      <div class="avatar" id="peerAvatar" style="background:#a142f4">
+        ?
+        <span class="status" id="peerStatus"></span>
+      </div>
+      <div class="header-info">
+        <div class="name" id="peerName">En attente…</div>
+        <div class="sub" id="peerSub">Salon éphémère</div>
+      </div>
+      <div class="header-actions">
+        <button class="icon-btn" title="Rechercher">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27a6.47 6.47 0 0 0 1.57-5.34c-.47-2.78-2.79-5-5.59-5.34a6.505 6.505 0 0 0-7.27 7.27c.34 2.8 2.56 5.12 5.34 5.59a6.47 6.47 0 0 0 5.34-1.57l.27.28v.79l4.25 4.25c.41.41 1.08.41 1.49 0 .41-.41.41-1.08 0-1.49L15.5 14zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        </button>
+        <button class="icon-btn" title="Plus d'options">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- ===== Messages ===== -->
+    <div class="messages" id="messages">
+      <!-- Les messages apparaissent ici, en direct -->
+      <div class="typing-row" id="typingRow">
+        <div class="avatar" id="typingAvatar" style="background:#a142f4">?</div>
+        <div class="typing-bubble"><span></span><span></span><span></span></div>
+      </div>
+    </div>
+
+    <!-- ===== Saisie ===== -->
+    <div class="composer-wrap">
+      <div class="composer">
+        <button class="icon-btn" title="Emoji" type="button">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z"/></svg>
+        </button>
+        <textarea id="input" rows="1" placeholder="Rejoignez le salon pour écrire…" disabled></textarea>
+        <button class="send-btn" id="send" title="Envoyer" type="button">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
+        </button>
+      </div>
+    </div>
+
   </div>
 
-  <script src="/socket.io/socket.io.js"></script>
-  <script>
-    function newRoomId() {
-      const bytes = crypto.getRandomValues(new Uint8Array(9));
-      return btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, "").slice(0, 12);
+<!-- Client Socket.io (servi automatiquement par votre serveur) -->
+<script src="/socket.io/socket.io.js"></script>
+<script>
+(() => {
+  "use strict";
+
+  // ---- Palette d'avatars (couleur déterministe selon le nom) ----
+  const COLORS = ["#a142f4","#1a73e8","#e8710a","#188038","#d93025","#9334e6","#007b83","#b06000"];
+  const colorFor = (s) => COLORS[[...(s||"?")].reduce((a,c)=>a+c.charCodeAt(0),0) % COLORS.length];
+  const initials = (s) => {
+    s = (s||"?").trim();
+    const at = s.indexOf("@");
+    if (at > 0) return s.slice(0, Math.min(2, at)).toUpperCase();
+    const parts = s.split(/\s+/).filter(Boolean);
+    return ((parts[0]?.[0]||"?") + (parts[1]?.[0]||"")).toUpperCase();
+  };
+  const hhmm = (ts) => new Date(ts).toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"});
+
+  // ---- Lecture des paramètres d'URL (query ?x=  ou hash #x=) ----
+  const params = new URLSearchParams(location.search || location.hash.replace(/^#/, ""));
+  const urlRoom  = params.get("room");
+  const urlGuest = params.get("guest");
+  const isGuest  = !!urlRoom;
+
+  // ---- Éléments ----
+  const el = (id) => document.getElementById(id);
+  const lobby = el("lobby"), lobbyTitle = el("lobbyTitle"), lobbyIntro = el("lobbyIntro");
+  const nameInput = el("nameInput"), nameLabel = el("nameLabel"), guestField = el("guestField"), guestInput = el("guestInput");
+  const enterBtn = el("enterBtn"), lobbyError = el("lobbyError");
+  const linkBox = el("linkBox"), shareLink = el("shareLink"), copyBtn = el("copyBtn");
+  const messages = el("messages"), typingRow = el("typingRow"), typingAvatar = el("typingAvatar");
+  const peerName = el("peerName"), peerSub = el("peerSub"), peerAvatar = el("peerAvatar"), peerStatus = el("peerStatus");
+  const input = el("input"), sendBtn = el("send");
+
+  let myName = "";
+  let roomId = urlRoom || "";
+  let lastSender = null;     // pour regrouper les bulles consécutives
+  let peerPresent = false;
+
+  // ---- Adaptation du lobby selon hôte / invité ----
+  if (isGuest) {
+    lobbyTitle.textContent = "Rejoindre le salon";
+    lobbyIntro.textContent = "Vous avez été invité à une conversation éphémère.";
+    guestField.style.display = "none";          // l'invité ne saisit pas d'email
+    enterBtn.textContent = "Rejoindre";
+    if (urlGuest) {                              // nom imposé par l'hôte (email)
+      nameLabel.textContent = "Vous rejoignez en tant que";
+      nameInput.value = urlGuest;
+      nameInput.readOnly = true;
+    } else {
+      nameLabel.textContent = "Votre nom";
+      nameInput.placeholder = "ex : Camille";
     }
-    const looksLikeEmail = (s) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s);
+  }
 
-    const head = document.getElementById("head");
-    const lobby = document.getElementById("lobby");
-    const share = document.getElementById("share");
-    const linkBox = document.getElementById("link");
-    const messages = document.getElementById("messages");
-    const statusEl = document.getElementById("status");
-    const chatform = document.getElementById("chatform");
-    const input = document.getElementById("input");
+  // ---- Connexion Socket.io ----
+  const socket = io();
 
-    let myName = null;   // mon nom affiche
-    let roomId = null;
+  // ===== Entrée dans le salon =====
+  enterBtn.addEventListener("click", () => {
+    lobbyError.textContent = "";
+    const name = nameInput.value.trim();
+    if (!name) { lobbyError.textContent = "Veuillez saisir un nom."; return; }
 
-    function addMsg(text, cls) {
-      const div = document.createElement("div");
-      div.className = "msg " + cls;
-      div.textContent = text;
-      messages.appendChild(div);
-      messages.scrollTop = messages.scrollHeight;
-    }
-    function addSystem(text) {
-      const div = document.createElement("div");
-      div.className = "system";
-      div.textContent = text;
-      messages.appendChild(div);
-      messages.scrollTop = messages.scrollHeight;
-    }
-
-    // --- ECRAN D'ACCUEIL (hote) ------------------------------------
-    document.getElementById("create").onclick = () => {
-      const pseudo = document.getElementById("pseudo").value.trim();
-      const invite = document.getElementById("invite").value.trim();
-      if (!pseudo) { alert("Choisis un pseudo."); return; }
-      if (!looksLikeEmail(invite)) { alert("Entre un email valide pour ton correspondant."); return; }
-
-      roomId = newRoomId();
-      myName = pseudo;
-
-      // On memorise que, DANS CE NAVIGATEUR, on est l'hote de ce salon
-      // (survit a un rafraichissement de page).
-      sessionStorage.setItem("host_" + roomId, pseudo);
-
-      // Le lien porte l'identifiant du salon + l'email de l'invite.
-      // Le hash (#...) reste cote navigateur, il n'est pas envoye au serveur.
-      const url = location.origin + "/#r=" + roomId + "&e=" + encodeURIComponent(invite);
-      linkBox.textContent = url;
-      location.hash = "r=" + roomId + "&e=" + encodeURIComponent(invite);
-      share.style.display = "flex";
-    };
-    document.getElementById("copy").onclick = () =>
-      navigator.clipboard.writeText(linkBox.textContent);
-    document.getElementById("enter").onclick = () => startChat();
-
-    // --- DEMARRAGE DU CHAT -----------------------------------------
-    function startChat() {
-      lobby.style.display = "none";
-      messages.style.display = "flex";
-      statusEl.style.display = "block";
-      chatform.style.display = "flex";
-      head.innerHTML = 'Chat éphémère <small>— tu es ' +
-        myName.replace(/</g, "&lt;") + '</small>';
-
-      const socket = io();
-      socket.on("connect", () => socket.emit("join", { roomId, name: myName }));
-
-      socket.on("joined", ({ count, peerName }) => {
-        input.disabled = false;
-        input.focus();
-        if (peerName) {
-          head.innerHTML = 'Discussion avec <small>' + peerName.replace(/</g, "&lt;") + '</small>';
-          statusEl.textContent = "Vous êtes connectés tous les deux.";
-        } else {
-          statusEl.textContent = "En attente de ton correspondant…";
-        }
-      });
-
-      socket.on("peer_joined", ({ name }) => {
-        addSystem(name + " a rejoint le salon.");
-        head.innerHTML = 'Discussion avec <small>' + name.replace(/</g, "&lt;") + '</small>';
-        statusEl.textContent = "Vous êtes connectés tous les deux.";
-      });
-
-      socket.on("message", ({ text }) => addMsg(text, "theirs"));
-
-      socket.on("typing", (isTyping) => {
-        statusEl.textContent = isTyping ? "En train d'écrire…" : "Vous êtes connectés tous les deux.";
-      });
-
-      socket.on("peer_left", ({ name }) => {
-        addSystem((name || "Ton correspondant") + " a quitté le salon.");
-        statusEl.textContent = "Seul·e dans le salon.";
-      });
-
-      socket.on("room_full", () => {
-        document.getElementById("app").innerHTML =
-          '<header>Chat éphémère</header><p class="hint" style="padding:24px">' +
-          'Ce salon est déjà complet (2 personnes). Les salons sont limités à un tête-à-tête.</p>';
-      });
-
-      socket.on("error_msg", (m) => addSystem("Erreur : " + m));
-
-      chatform.onsubmit = (e) => {
-        e.preventDefault();
-        const text = input.value.trim();
-        if (!text) return;
-        socket.emit("message", text);
-        addMsg(text, "mine");
-        input.value = "";
-        socket.emit("typing", false);
-      };
-
-      let typingTimer;
-      input.oninput = () => {
-        socket.emit("typing", true);
-        clearTimeout(typingTimer);
-        typingTimer = setTimeout(() => socket.emit("typing", false), 1200);
-      };
+    if (!isGuest) {
+      // HÔTE : on génère un identifiant de salon + le lien d'invitation
+      const guest = guestInput.value.trim();
+      roomId = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
+      const url = `${location.origin}${location.pathname}#room=${encodeURIComponent(roomId)}` +
+                  (guest ? `&guest=${encodeURIComponent(guest)}` : "");
+      shareLink.value = url;
+      linkBox.classList.add("show");
+      // si l'hôte a nommé l'invité, on l'affiche déjà dans l'en-tête
+      if (guest) setPeer(guest, false);
     }
 
-    // --- Au chargement : qui suis-je ? ------------------------------
-    const params = new URLSearchParams(location.hash.slice(1));
-    roomId = params.get("r");
+    myName = name;
+    socket.emit("join", { roomId, name: myName });
+  });
 
-    if (roomId) {
-      const hostPseudo = sessionStorage.getItem("host_" + roomId);
-      if (hostPseudo) {
-        // C'est l'hote (il a cree ce salon dans ce navigateur) -> son pseudo
-        myName = hostPseudo;
-        startChat();
-      } else {
-        // C'est l'invite -> son nom = l'email mis dans le lien, rien a saisir
-        const email = params.get("e");
-        myName = email ? decodeURIComponent(email) : "Invité";
-        startChat();
-      }
+  copyBtn.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(shareLink.value); copyBtn.textContent = "Copié ✓"; }
+    catch { shareLink.select(); document.execCommand("copy"); copyBtn.textContent = "Copié ✓"; }
+    setTimeout(() => (copyBtn.textContent = "Copier"), 1500);
+  });
+
+  nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") enterBtn.click(); });
+  guestInput.addEventListener("keydown", (e) => { if (e.key === "Enter") enterBtn.click(); });
+
+  // ===== Réponses du serveur =====
+  socket.on("joined", ({ count, peerName: pn }) => {
+    lobby.style.display = "none";          // on masque le lobby, on révèle le chat
+    input.disabled = false;
+    input.placeholder = "Envoyer un message";
+    input.focus();
+    if (pn) setPeer(pn, true);
+    else if (!peerName.textContent || peerName.textContent === "En attente…") {
+      // en attente de l'autre participant
+      peerSub.textContent = "En attente de l'autre personne…";
     }
-    // Sinon : pas de salon dans l'URL -> on reste sur l'ecran d'accueil (hote)
-  </script>
+  });
+
+  socket.on("room_full", () => {
+    lobbyError.textContent = "Ce salon est déjà complet (2 personnes maximum).";
+    linkBox.classList.remove("show");
+  });
+
+  socket.on("error_msg", (msg) => { lobbyError.textContent = msg || "Une erreur est survenue."; });
+
+  socket.on("peer_joined", ({ name }) => {
+    setPeer(name, true);
+    system(`${name} a rejoint le salon`);
+  });
+
+  socket.on("peer_left", ({ name }) => {
+    peerPresent = false;
+    peerStatus.classList.remove("online");
+    peerSub.textContent = "Hors ligne";
+    hideTyping();
+    system(`${name || "Votre interlocuteur"} a quitté le salon`);
+  });
+
+  socket.on("message", ({ text, name, at }) => {
+    hideTyping();
+    addBubble({ text, name, at, mine: false });
+  });
+
+  socket.on("typing", (isTyping) => { isTyping && peerPresent ? showTyping() : hideTyping(); });
+
+  socket.on("disconnect", () => {
+    peerStatus.classList.remove("online");
+    peerSub.textContent = "Connexion perdue";
+    input.disabled = true;
+  });
+
+  // ===== En-tête : mise à jour de l'interlocuteur =====
+  function setPeer(name, online) {
+    peerPresent = online;
+    peerName.textContent = name;
+    peerSub.textContent = online ? "En ligne" : "Invité";
+    peerAvatar.firstChild.textContent = initials(name);
+    peerAvatar.style.background = colorFor(name);
+    typingAvatar.textContent = initials(name);
+    typingAvatar.style.background = colorFor(name);
+    peerStatus.classList.toggle("online", !!online);
+  }
+
+  // ===== Ajout d'une bulle de message =====
+  function addBubble({ text, name, at, mine }) {
+    const who = mine ? "me:" + myName : "them:" + name;
+    const grouped = who === lastSender;
+    lastSender = who;
+
+    const row = document.createElement("div");
+    row.className = "row " + (mine ? "me" : "them") + (grouped ? " grouped" : "");
+
+    const av = document.createElement("div");
+    av.className = "avatar";
+    av.textContent = initials(mine ? myName : name);
+    av.style.background = colorFor(mine ? myName : name);
+
+    const group = document.createElement("div");
+    group.className = "bubble-group";
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+    bubble.textContent = text;                 // textContent => pas d'injection HTML
+    group.appendChild(bubble);
+    const time = document.createElement("div");
+    time.className = "time";
+    time.textContent = hhmm(at || Date.now());
+    group.appendChild(time);
+
+    row.appendChild(av);
+    row.appendChild(group);
+    messages.insertBefore(row, typingRow);     // toujours au-dessus de l'indicateur
+    scrollDown();
+  }
+
+  function system(text) {
+    lastSender = null;
+    const d = document.createElement("div");
+    d.className = "system-msg";
+    const s = document.createElement("span");
+    s.textContent = text;
+    d.appendChild(s);
+    messages.insertBefore(d, typingRow);
+    scrollDown();
+  }
+
+  const showTyping = () => { typingRow.classList.add("show"); scrollDown(); };
+  const hideTyping = () => typingRow.classList.remove("show");
+  const scrollDown = () => { messages.scrollTop = messages.scrollHeight; };
+
+  // ===== Envoi =====
+  let typingTimer = null, amTyping = false;
+
+  function emitTyping(state) {
+    if (state === amTyping) return;
+    amTyping = state;
+    socket.emit("typing", state);
+  }
+
+  input.addEventListener("input", () => {
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 120) + "px";
+    sendBtn.classList.toggle("active", input.value.trim().length > 0);
+
+    emitTyping(input.value.trim().length > 0);
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(() => emitTyping(false), 1500);
+  });
+
+  function sendMessage() {
+    const text = input.value.trim();
+    if (!text || input.disabled) return;
+    socket.emit("message", text);              // relayé par le serveur à l'autre
+    addBubble({ text, name: myName, at: Date.now(), mine: true });
+    input.value = "";
+    input.style.height = "auto";
+    sendBtn.classList.remove("active");
+    clearTimeout(typingTimer);
+    emitTyping(false);
+    input.focus();
+  }
+
+  sendBtn.addEventListener("click", sendMessage);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  });
+})();
+</script>
 </body>
 </html>
