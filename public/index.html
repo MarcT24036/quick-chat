@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chat éphémère 1-à-1</title>
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      margin: 0; display: flex; justify-content: center;
+      background: #0f1115; color: #e8e8ea;
+    }
+    #app { width: 100%; max-width: 640px; height: 100dvh; display: flex; flex-direction: column; }
+    header { padding: 14px 18px; border-bottom: 1px solid #262a33; font-weight: 600; }
+    header small { font-weight: 400; color: #8b90a0; }
+
+    #lobby { padding: 24px 18px; display: flex; flex-direction: column; gap: 14px; }
+    label { font-size: 13px; color: #8b90a0; display: block; margin-bottom: 5px; }
+    #lobby input, input[type=text] {
+      width: 100%; padding: 11px 14px; border-radius: 10px; border: 1px solid #262a33;
+      background: #171a21; color: #e8e8ea; font-size: 15px;
+    }
+    button, .btn {
+      background: #4f7cff; color: white; border: 0; padding: 12px 16px;
+      border-radius: 10px; font-size: 15px; cursor: pointer;
+    }
+    button:hover, .btn:hover { background: #3f6af0; }
+    button:disabled { opacity: .5; cursor: default; }
+    .link-box {
+      background: #171a21; border: 1px solid #262a33; border-radius: 10px;
+      padding: 12px; word-break: break-all; font-family: ui-monospace, monospace; font-size: 13px;
+    }
+    .hint { color: #8b90a0; font-size: 14px; line-height: 1.5; }
+
+    #messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+    .msg { max-width: 78%; padding: 9px 13px; border-radius: 14px; line-height: 1.4; white-space: pre-wrap; }
+    .mine { align-self: flex-end; background: #4f7cff; color: #fff; border-bottom-right-radius: 4px; }
+    .theirs { align-self: flex-start; background: #20242e; border-bottom-left-radius: 4px; }
+    .system { align-self: center; color: #8b90a0; font-size: 13px; padding: 4px; text-align: center; }
+
+    form#chatform { display: flex; gap: 8px; padding: 12px; border-top: 1px solid #262a33; }
+    #chatform input { flex: 1; }
+    #status { padding: 2px 18px 10px; color: #8b90a0; font-size: 13px; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header id="head">Chat éphémère <small>— 1 à 1, sans historique</small></header>
+
+    <!-- ECRAN 1 : accueil (uniquement pour l'hote, celui qui envoie le lien) -->
+    <section id="lobby">
+      <p class="hint">
+        Crée un salon privé pour <b>une</b> personne. Tu choisis ton pseudo et tu
+        indiques l'email de ton correspondant : il n'aura rien à saisir, son adresse
+        s'affichera automatiquement quand il ouvrira le lien.
+      </p>
+      <div>
+        <label for="pseudo">Ton pseudo</label>
+        <input id="pseudo" type="text" placeholder="Ex. Alex" maxlength="40" />
+      </div>
+      <div>
+        <label for="invite">Email de ton correspondant</label>
+        <input id="invite" type="text" placeholder="ex. marie@exemple.com" />
+      </div>
+      <button id="create">Créer le salon</button>
+
+      <div id="share" style="display:none; gap:10px; flex-direction:column;">
+        <p class="hint">Partage ce lien (par email) avec ton correspondant :</p>
+        <div class="link-box" id="link"></div>
+        <button class="btn" id="copy">Copier le lien</button>
+        <button class="btn" id="enter">Entrer dans le salon</button>
+      </div>
+    </section>
+
+    <!-- ECRAN 2 : le chat -->
+    <div id="messages" style="display:none;"></div>
+    <div id="status" style="display:none;"></div>
+    <form id="chatform" style="display:none;">
+      <input id="input" type="text" placeholder="Écris un message…" autocomplete="off" disabled />
+      <button class="btn" type="submit">Envoyer</button>
+    </form>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    function newRoomId() {
+      const bytes = crypto.getRandomValues(new Uint8Array(9));
+      return btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, "").slice(0, 12);
+    }
+    const looksLikeEmail = (s) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s);
+
+    const head = document.getElementById("head");
+    const lobby = document.getElementById("lobby");
+    const share = document.getElementById("share");
+    const linkBox = document.getElementById("link");
+    const messages = document.getElementById("messages");
+    const statusEl = document.getElementById("status");
+    const chatform = document.getElementById("chatform");
+    const input = document.getElementById("input");
+
+    let myName = null;   // mon nom affiche
+    let roomId = null;
+
+    function addMsg(text, cls) {
+      const div = document.createElement("div");
+      div.className = "msg " + cls;
+      div.textContent = text;
+      messages.appendChild(div);
+      messages.scrollTop = messages.scrollHeight;
+    }
+    function addSystem(text) {
+      const div = document.createElement("div");
+      div.className = "system";
+      div.textContent = text;
+      messages.appendChild(div);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    // --- ECRAN D'ACCUEIL (hote) ------------------------------------
+    document.getElementById("create").onclick = () => {
+      const pseudo = document.getElementById("pseudo").value.trim();
+      const invite = document.getElementById("invite").value.trim();
+      if (!pseudo) { alert("Choisis un pseudo."); return; }
+      if (!looksLikeEmail(invite)) { alert("Entre un email valide pour ton correspondant."); return; }
+
+      roomId = newRoomId();
+      myName = pseudo;
+
+      // On memorise que, DANS CE NAVIGATEUR, on est l'hote de ce salon
+      // (survit a un rafraichissement de page).
+      sessionStorage.setItem("host_" + roomId, pseudo);
+
+      // Le lien porte l'identifiant du salon + l'email de l'invite.
+      // Le hash (#...) reste cote navigateur, il n'est pas envoye au serveur.
+      const url = location.origin + "/#r=" + roomId + "&e=" + encodeURIComponent(invite);
+      linkBox.textContent = url;
+      location.hash = "r=" + roomId + "&e=" + encodeURIComponent(invite);
+      share.style.display = "flex";
+    };
+    document.getElementById("copy").onclick = () =>
+      navigator.clipboard.writeText(linkBox.textContent);
+    document.getElementById("enter").onclick = () => startChat();
+
+    // --- DEMARRAGE DU CHAT -----------------------------------------
+    function startChat() {
+      lobby.style.display = "none";
+      messages.style.display = "flex";
+      statusEl.style.display = "block";
+      chatform.style.display = "flex";
+      head.innerHTML = 'Chat éphémère <small>— tu es ' +
+        myName.replace(/</g, "&lt;") + '</small>';
+
+      const socket = io();
+      socket.on("connect", () => socket.emit("join", { roomId, name: myName }));
+
+      socket.on("joined", ({ count, peerName }) => {
+        input.disabled = false;
+        input.focus();
+        if (peerName) {
+          head.innerHTML = 'Discussion avec <small>' + peerName.replace(/</g, "&lt;") + '</small>';
+          statusEl.textContent = "Vous êtes connectés tous les deux.";
+        } else {
+          statusEl.textContent = "En attente de ton correspondant…";
+        }
+      });
+
+      socket.on("peer_joined", ({ name }) => {
+        addSystem(name + " a rejoint le salon.");
+        head.innerHTML = 'Discussion avec <small>' + name.replace(/</g, "&lt;") + '</small>';
+        statusEl.textContent = "Vous êtes connectés tous les deux.";
+      });
+
+      socket.on("message", ({ text }) => addMsg(text, "theirs"));
+
+      socket.on("typing", (isTyping) => {
+        statusEl.textContent = isTyping ? "En train d'écrire…" : "Vous êtes connectés tous les deux.";
+      });
+
+      socket.on("peer_left", ({ name }) => {
+        addSystem((name || "Ton correspondant") + " a quitté le salon.");
+        statusEl.textContent = "Seul·e dans le salon.";
+      });
+
+      socket.on("room_full", () => {
+        document.getElementById("app").innerHTML =
+          '<header>Chat éphémère</header><p class="hint" style="padding:24px">' +
+          'Ce salon est déjà complet (2 personnes). Les salons sont limités à un tête-à-tête.</p>';
+      });
+
+      socket.on("error_msg", (m) => addSystem("Erreur : " + m));
+
+      chatform.onsubmit = (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        if (!text) return;
+        socket.emit("message", text);
+        addMsg(text, "mine");
+        input.value = "";
+        socket.emit("typing", false);
+      };
+
+      let typingTimer;
+      input.oninput = () => {
+        socket.emit("typing", true);
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(() => socket.emit("typing", false), 1200);
+      };
+    }
+
+    // --- Au chargement : qui suis-je ? ------------------------------
+    const params = new URLSearchParams(location.hash.slice(1));
+    roomId = params.get("r");
+
+    if (roomId) {
+      const hostPseudo = sessionStorage.getItem("host_" + roomId);
+      if (hostPseudo) {
+        // C'est l'hote (il a cree ce salon dans ce navigateur) -> son pseudo
+        myName = hostPseudo;
+        startChat();
+      } else {
+        // C'est l'invite -> son nom = l'email mis dans le lien, rien a saisir
+        const email = params.get("e");
+        myName = email ? decodeURIComponent(email) : "Invité";
+        startChat();
+      }
+    }
+    // Sinon : pas de salon dans l'URL -> on reste sur l'ecran d'accueil (hote)
+  </script>
+</body>
+</html>
